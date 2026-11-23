@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Under the hood
+
+- README → Battery: which cell to use, and the charger's likely 2 A
+  charge current (R6) — measure before using a small cell.
+
 ### Added
 
 - v0.2.0: *Battery Voltage* and *Battery Level* (LiPo curve). Needs a

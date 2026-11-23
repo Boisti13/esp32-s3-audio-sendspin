@@ -78,6 +78,16 @@ resistor — the camera can then not be used"*.
   Whether the cell is charging is not readable (the charger's status only
   drives the green LED).
 
+**Which cell:** a 1S 3.7 V LiPo **with protection board** and an MX1.25
+plug (polarity checked against the board's + / −). No battery comes with
+the standard version. The charger is an ETA6098 with 82 kΩ on ISET
+(R6); on its sister part ETA6096 that sets **2 A**. Charging a small cell
+at that rate is too hard (keep it at or below 1C), so measure the charge
+current with a USB-C meter first (half-empty cell, battery switch on,
+minus ~0.1 A for the board). For a cell under ~2000 mAh at about 2 A,
+replace R6 with a larger resistor (≈160–180 kΩ for ~1 A, estimated from
+the ETA6096 — measure again after).
+
 | Entity | |
 |---|---|
 | *Battery Voltage* | cell voltage, one value a minute (average of six) |

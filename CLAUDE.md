@@ -55,6 +55,11 @@ with `git show <commit>:speaker.yaml`, check the files match.
   reaches no pin as delivered: jumpers R53/R78 route it to GPIO1 (camera
   HREF lost; the owner has no camera, 2026-11-23) or GPIO6.
   `battery_pin` substitution, default GPIO1. Not soldered yet.
+- Battery (owner, 2026-11-23): bought separately (none in the box),
+  **max 30 × 45 mm** in the enclosure → 103045 (~1200 mAh) or thinner,
+  protected, MX1.25. Charger ETA6098, ISET R6 = 82 kΩ ≈ 2 A (from the
+  ETA6096; ETA6098 datasheet not found) — too much for that cell: measure
+  the charge current first, then likely swap R6 (~160–180 kΩ ≈ 1 A).
 - **Not checked on hardware yet** (board ordered 2026-11-23): LED colour
   order (GRB assumed; jensenbox uses RGB), which key is which on the
   board, ES8311 output level/volume range, mono downmix. A forum post
