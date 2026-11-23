@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Boisti13/esp32-s3-audio-sendspin?include_prereleases)](https://github.com/Boisti13/esp32-s3-audio-sendspin/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.1.0-orange)
+![Version](https://img.shields.io/badge/version-0.2.0-orange)
 ![ESPHome](https://img.shields.io/badge/ESPHome-2026.11.0-black)
 
 A network speaker for Home Assistant and Music Assistant on the
@@ -37,6 +37,8 @@ Sister project of [esp32-sendspin-speaker](https://github.com/Boisti13/esp32-sen
   Music Assistant to resume the speaker's queue.
 - **Chime when it's online**: a short three-note chime when Wi-Fi first
   connects after power-on. *Boot Sound* in Home Assistant turns it off.
+- **Battery voltage and level** (LiPo curve) in Home Assistant, once the
+  battery jumper is soldered (see [Battery](#battery)).
 - **Diagnostics in Home Assistant**: Wi-Fi signal, uptime, free PSRAM and
   heap, and the reason for the last restart.
 - **sendspin-cpp with the watchdog fixes** (upstream #265 backported, from
@@ -53,7 +55,33 @@ Sister project of [esp32-sendspin-speaker](https://github.com/Boisti13/esp32-sen
 | Speaker | 2-pin GH1.25 connector, mono |
 | LED ring | 7 × WS2812B-0807, GPIO38 |
 | Microphones | 2 × MEMS on the ES7210 — not used by this firmware |
-| Battery | MX1.25 LiPo connector, on-board charger; voltage needs a 0R fitted (R53, then GPIO1 — the camera can't be used) — not used |
+| Battery | MX1.25 LiPo connector, ETA6098 charger, battery switch; voltage on GPIO1 after a solder bridge (below) |
+
+### Battery
+
+The board divides the battery voltage by three (200k/100k, net `BAT_ADC`)
+but, as delivered, connects it to no pin. Waveshare's schematic: *"battery
+voltage measurement is not enabled by default; to use it, solder a 0R
+resistor — the camera can then not be used"*.
+
+- **Solder a 0R (or a bridge) so `BAT_ADC` reaches GPIO1**: the two
+  three-pad jumpers **R53** and **R78** near the camera connector select
+  it. R53 normally joins GPIO1 to the camera's HREF; move it to the pad
+  towards R78, and bridge R78 from `BAT_ADC` to that same middle net.
+  Look at the pads with a loupe before soldering — the silkscreen shows
+  which pad is which.
+- Alternatively R78 can take `BAT_ADC` straight to **GPIO6** (an LCD data
+  line, free without a QSPI screen): set `battery_pin: GPIO6` in
+  `speaker.yaml`.
+- The divider sits behind the battery switch: with the switch off or no
+  cell, *Battery Voltage* reads about 0 V and *Battery Level* is unknown.
+  Whether the cell is charging is not readable (the charger's status only
+  drives the green LED).
+
+| Entity | |
+|---|---|
+| *Battery Voltage* | cell voltage, one value a minute (average of six) |
+| *Battery Level* | % from a LiPo discharge curve (4.20 V = 100 %, 3.30 V = 0 %) |
 
 ### Keys
 

@@ -4,12 +4,19 @@
 # 7 RGB LEDs, three keys). Needs ESPHome 2026.10 or later (Sendspin built in).
 # Pins from Waveshare's schematic (ESP32-S3-AUDIO-Board-Schematic.pdf).
 
+substitutions:
+  # Battery voltage (BAT_ADC) is not connected to any pin as delivered: it
+  # needs a 0R on the jumper pads R53/R78 next to the camera connector, to
+  # GPIO1 (Waveshare's choice; takes the camera's HREF line) or to GPIO6
+  # (an LCD data line). Set the pin you bridged. See README → Battery.
+  battery_pin: GPIO1
+
 esphome:
   name: speaker-2
   friendly_name: Speaker_2
   project:
     name: boisti13.esp32-s3-audio-sendspin
-    version: "0.1.0"
+    version: "0.2.0"
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -304,6 +311,55 @@ debug:
   update_interval: 60s
 
 sensor:
+  # Battery: 200k/100k divider on BAT_OUT, so the pin sees a third of the
+  # cell voltage (max 1.4 V). BAT_OUT is behind the board's battery switch:
+  # with the switch off or no cell, it reads ~0 V and the level is unknown.
+  - platform: adc
+    id: battery_voltage
+    name: "Battery Voltage"
+    pin: ${battery_pin}
+    attenuation: 12db
+    update_interval: 10s
+    device_class: voltage
+    unit_of_measurement: V
+    accuracy_decimals: 2
+    filters:
+      - multiply: 3.0
+      # One value a minute, averaged over six readings (smooths the dips
+      # while the amplifier draws current)
+      - sliding_window_moving_average:
+          window_size: 6
+          send_every: 6
+          send_first_at: 1
+
+  - platform: copy
+    source_id: battery_voltage
+    id: battery_level
+    name: "Battery Level"
+    device_class: battery
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    filters:
+      - lambda: |-
+          if (isnan(x) || x < 2.5f) return NAN;   // switch off or no cell
+          // LiPo discharge curve (voltage -> %), linear between points
+          static const float lut[][2] = {
+            {4.20f, 100}, {4.10f, 90}, {4.00f, 80}, {3.92f, 70},
+            {3.87f,  60}, {3.82f, 50}, {3.79f, 40}, {3.77f, 30},
+            {3.74f,  20}, {3.68f, 10}, {3.45f,  5}, {3.30f,  0},
+          };
+          const int n = sizeof(lut) / sizeof(lut[0]);
+          if (x >= lut[0][0]) return 100.0f;
+          if (x <= lut[n - 1][0]) return 0.0f;
+          for (int i = 1; i < n; i++) {
+            if (x >= lut[i][0]) {
+              const float v_hi = lut[i - 1][0], p_hi = lut[i - 1][1];
+              const float v_lo = lut[i][0],     p_lo = lut[i][1];
+              return p_lo + (x - v_lo) * (p_hi - p_lo) / (v_hi - v_lo);
+            }
+          }
+          return 0.0f;
+
   - platform: wifi_signal
     name: "Wi-Fi Signal"
     update_interval: 60s

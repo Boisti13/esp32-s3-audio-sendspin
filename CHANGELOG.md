@@ -4,6 +4,9 @@
 
 ### Added
 
+- v0.2.0: *Battery Voltage* and *Battery Level* (LiPo curve). Needs a
+  solder bridge on R53/R78 so the battery divider reaches GPIO1 (README →
+  Battery); `battery_pin` substitution for GPIO6 instead.
 - v0.1.0: first version, written from Waveshare's schematic before the
   board arrived; compiles with ESPHome 2026.11.0, not tried on hardware.
   Sendspin player (ES8311, NS4150B switched with playback through the

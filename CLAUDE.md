@@ -51,8 +51,10 @@ with `git show <commit>:speaker.yaml`, check the files match.
   pin 8, Key1–3 are pins 9–11.
 - GPIO10/11 are I²C only. GPIO19/20 are USB; EXIO7 (TCA9555 pin 6,
   *Camera_SEL*) switches them — leave it alone or USB flashing breaks.
-- Battery voltage needs R53 fitted (0R, to GPIO1), which takes the
-  camera's HREF; not used.
+- Battery voltage (`BAT_ADC`, ⅓ of BAT_OUT, behind the battery switch)
+  reaches no pin as delivered: jumpers R53/R78 route it to GPIO1 (camera
+  HREF lost; the owner has no camera, 2026-11-23) or GPIO6.
+  `battery_pin` substitution, default GPIO1. Not soldered yet.
 - **Not checked on hardware yet** (board ordered 2026-11-23): LED colour
   order (GRB assumed; jensenbox uses RGB), which key is which on the
   board, ES8311 output level/volume range, mono downmix. A forum post
