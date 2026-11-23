@@ -1,0 +1,394 @@
+# ESP32-S3 Audio Sendspin Speaker
+# Sendspin player for Music Assistant on a Waveshare ESP32-S3-AUDIO-Board
+# (ESP32-S3R8, ES8311 codec, NS4150B amplifier, TCA9555 I/O expander,
+# 7 RGB LEDs, three keys). Needs ESPHome 2026.10 or later (Sendspin built in).
+# Pins from Waveshare's schematic (ESP32-S3-AUDIO-Board-Schematic.pdf).
+
+esphome:
+  name: speaker-2
+  friendly_name: Speaker_2
+  project:
+    name: boisti13.esp32-s3-audio-sendspin
+    version: "0.1.0"
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  # Full speed: Sendspin decrypts every audio message in software
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    components:
+      # sendspin-cpp 0.9.3 (what ESPHome 2026.10/2026.11 use) plus two fixes
+      # that keep Sendspin's tasks from starving the main loop until the task
+      # watchdog restarts the board: upstream's YieldPacer
+      # (Sendspin/sendspin-cpp#265, backported) and a sync-task busy yield.
+      # Found on the ESP32-A1S speaker (esp32-sendspin-speaker); the S3 is
+      # faster, but runs the same code. Drop this once ESPHome ships a
+      # sendspin-cpp with #265.
+      - name: sendspin/sendspin-cpp
+        source: https://github.com/Boisti13/sendspin-cpp.git
+        ref: v0.9.3-yield-pacer.1
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+api:
+  encryption:
+    key: !secret speaker_2_key
+
+ota:
+  - platform: esphome
+    password: !secret speaker_2_ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # No power saving: it causes dropouts while streaming
+  power_save_mode: none
+  ap:
+    ssid: "Speaker-2 Fallback Hotspot"
+    password: !secret ap_password
+  # Chime once, on the first connection after boot (not on reconnects,
+  # which could cut into music)
+  on_connect:
+    - if:
+        condition:
+          lambda: 'return !id(chime_played);'
+        then:
+          - lambda: 'id(chime_played) = true;'
+          - if:
+              condition:
+                and:
+                  - switch.is_on: boot_sound
+                  - media_player.is_idle: player
+              then:
+                - script.execute: play_chime
+
+captive_portal:
+
+logger:
+  level: INFO
+
+globals:
+  # Whether the player was playing at the last state change; on_state also
+  # fires on volume changes, so this tells real starts and stops apart
+  - id: was_playing
+    type: bool
+    initial_value: 'false'
+
+  # Whether the Wi-Fi chime has had its turn since boot
+  - id: chime_played
+    type: bool
+    initial_value: 'false'
+
+  # True while the LED ring shows the volume (and not a light set from
+  # Home Assistant)
+  - id: ring_shows_volume
+    type: bool
+    initial_value: 'false'
+
+script:
+  # Chime (sounds/boot.wav). The amplifier follows playback as for any
+  # other audio.
+  - id: play_chime
+    mode: single
+    then:
+      - media_player.play_media:
+          id: player
+          media_url: "audio-file://boot_chime"
+      # The chime stays in the player's playlist and a play command would
+      # replay it: once it has ended, stop the player, which empties the
+      # playlist (unless something else plays by then)
+      - wait_until:
+          condition:
+            media_player.is_playing: player
+          timeout: 3s
+      - wait_until:
+          condition:
+            not:
+              media_player.is_playing: player
+          timeout: 5s
+      - if:
+          condition:
+            media_player.is_idle: player
+          then:
+            - media_player.stop: player
+
+  # Playback started: amplifier on once the codec has settled
+  - id: playback_started
+    mode: restart
+    then:
+      - delay: 150ms
+      - switch.turn_on: amp_power
+
+  # Playback stopped or paused: let the last audio play out before the
+  # amplifier goes off (avoids the click)
+  - id: playback_stopped
+    mode: restart
+    then:
+      - script.stop: playback_started
+      - delay: 300ms
+      - if:
+          condition:
+            not:
+              media_player.is_playing: player
+          then:
+            - switch.turn_off: amp_power
+
+  # Volume on the LED ring for 2 s (one LED per seventh). Skipped while
+  # the ring is on as a light from Home Assistant.
+  - id: show_volume
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: 'return id(ring_shows_volume) || !id(led_ring).remote_values.is_on();'
+          then:
+            - lambda: 'id(ring_shows_volume) = true;'
+            - light.turn_on:
+                id: led_ring
+                brightness: 40%
+                effect: Volume
+            - delay: 2s
+            - light.turn_off: led_ring
+            - lambda: 'id(ring_shows_volume) = false;'
+
+# --- Buses and I/O expander ---
+
+# Shared by the ES8311 (0x18), ES7210 (0x40, mics, unused here),
+# TCA9555 (0x20) and PCF85063 RTC (0x51)
+i2c:
+  id: bus_a
+  sda: GPIO11
+  scl: GPIO10
+  scan: true
+
+tca9555:
+  - id: exio
+    address: 0x20
+
+# --- Audio ---
+
+i2s_audio:
+  - id: i2s_out
+    i2s_mclk_pin: GPIO12   # the ES8311 runs from MCLK
+    i2s_bclk_pin: GPIO13
+    i2s_lrclk_pin: GPIO14
+
+audio_dac:
+  - platform: es8311
+    id: es8311_dac
+    i2c_id: bus_a
+    sample_rate: 48000
+    bits_per_sample: 16bit
+
+speaker:
+  - platform: i2s_audio
+    id: spk
+    i2s_audio_id: i2s_out
+    i2s_dout_pin: GPIO16
+    audio_dac: es8311_dac
+    dac_type: external
+    # One speaker output (ES8311 and NS4150B are mono): the media pipeline
+    # mixes stereo streams down to one channel
+    channel: mono
+    sample_rate: 48000
+    bits_per_sample: 16bit
+    buffer_duration: 100ms
+
+switch:
+  # NS4150B enable (PA_CTRL on EXIO9 = TCA9555 pin 8, 10k pull-down on
+  # the board, so it is off until the firmware turns it on)
+  - platform: gpio
+    id: amp_power
+    name: "Amplifier Power"
+    pin:
+      tca9555: exio
+      number: 8
+      mode:
+        output: true
+    restore_mode: ALWAYS_OFF
+
+  # Play the chime when Wi-Fi first connects after boot; remembered
+  # across restarts
+  - platform: template
+    id: boot_sound
+    name: "Boot Sound"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+
+# --- Boot chime ---
+# Built into the firmware (65 kB); made by scripts/make-boot-sound.py
+
+audio_file:
+  - id: boot_chime
+    file: sounds/boot.wav
+
+# --- Sendspin ---
+
+sendspin:
+  id: sendspin_hub
+  # Stacks in internal RAM: on the ESP32-A1S speaker, stacks in PSRAM made
+  # decryption so slow that it starved the main loop
+  task_stack_in_psram: false
+
+media_source:
+  - platform: sendspin
+    id: sendspin_source
+    # Audio buffered ahead, in bytes (default 1 MB, about 5 s). 2.5 MB of
+    # the 8 MB PSRAM rides out Wi-Fi stalls of up to ~15 s.
+    buffer_size: 2500000
+  - platform: audio_file
+    id: boot_chime_source
+
+media_player:
+  - platform: speaker_source
+    name: Sendspin Media Player
+    id: player
+    volume_min: 0.4
+    volume_max: 0.9
+    media_pipeline:
+      speaker: spk
+      sources:
+        - sendspin_source
+        - boot_chime_source
+
+    on_volume:
+      - script.execute: show_volume
+
+    on_state:
+      - lambda: |-
+          bool playing = id(player).state ==
+              media_player::MediaPlayerState::MEDIA_PLAYER_STATE_PLAYING;
+          if (playing == id(was_playing)) return;
+          id(was_playing) = playing;
+          if (playing) {
+            id(playback_started).execute();
+          } else {
+            id(playback_stopped).execute();
+          }
+
+# --- LED ring ---
+# 7 × WS2812B-0807 on GPIO38. Also a normal light in Home Assistant.
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: led_ring
+    name: "LED Ring"
+    pin: GPIO38
+    num_leds: 7
+    chipset: ws2812
+    rgb_order: GRB
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+    effects:
+      - addressable_lambda:
+          name: Volume
+          update_interval: 50ms
+          lambda: |-
+            int lit = (int) roundf(id(player).volume * it.size());
+            if (lit < 1) lit = 1;   // always one LED, so the ring shows it is on
+            for (int i = 0; i < it.size(); i++) {
+              it[i] = i < lit ? Color(255, 255, 255) : Color(0, 0, 0);
+            }
+      - addressable_rainbow:
+          name: Rainbow
+
+# --- Diagnostics ---
+
+debug:
+  update_interval: 60s
+
+sensor:
+  - platform: wifi_signal
+    name: "Wi-Fi Signal"
+    update_interval: 60s
+  - platform: uptime
+    name: "Uptime"
+    update_interval: 60s
+  - platform: debug
+    psram:
+      name: "Free PSRAM"
+    free:
+      name: "Free Heap"
+
+text_sensor:
+  # Why the chip last restarted (brownout, watchdog, power-on …), kept in
+  # Home Assistant's history
+  - platform: debug
+    reset_reason:
+      name: "Reset Reason"
+
+# --- Keys ---
+# Key1–Key3 on the TCA9555 (EXIO10–12 = pins 9–11), 10k pull-ups, pressed
+# = low. They talk to the player directly, so they work without Home
+# Assistant. The BOOT key (GPIO0) is left to flashing.
+
+binary_sensor:
+  - platform: gpio
+    name: "Key 1 Volume Down"
+    pin:
+      tca9555: exio
+      number: 9
+      mode:
+        input: true
+      inverted: true
+    filters:
+      - delayed_off: 10ms
+    on_press:
+      - media_player.volume_down: player
+
+  # Click: play/pause (with nothing playing, ask Music Assistant to play:
+  # it resumes the speaker's queue). Double click: next track. Hold: previous.
+  - platform: gpio
+    name: "Key 2 Play/Pause"
+    pin:
+      tca9555: exio
+      number: 10
+      mode:
+        input: true
+      inverted: true
+    filters:
+      - delayed_off: 10ms
+    on_multi_click:
+      - timing:
+          - ON for at most 0.6s
+          - OFF for at most 0.3s
+          - ON for at most 0.6s
+          - OFF for at least 0.2s
+        then:
+          - media_player.next: player
+      - timing:
+          - ON for at least 0.8s
+        then:
+          - media_player.previous: player
+      - timing:
+          - ON for at most 0.6s
+          - OFF for at least 0.3s
+        then:
+          - if:
+              condition:
+                media_player.is_playing: player
+              then:
+                - media_player.pause: player
+              else:
+                - lambda: |-
+                    id(sendspin_source).handle_command(
+                        media_source::MediaSourceCommand::PLAY);
+
+  - platform: gpio
+    name: "Key 3 Volume Up"
+    pin:
+      tca9555: exio
+      number: 11
+      mode:
+        input: true
+      inverted: true
+    filters:
+      - delayed_off: 10ms
+    on_press:
+      - media_player.volume_up: player

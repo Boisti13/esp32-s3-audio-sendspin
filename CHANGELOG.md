@@ -1,0 +1,12 @@
+# Changelog
+
+## Unreleased
+
+### Added
+
+- v0.1.0: first version, written from Waveshare's schematic before the
+  board arrived; compiles with ESPHome 2026.11.0, not tried on hardware.
+  Sendspin player (ES8311, NS4150B switched with playback through the
+  TCA9555), 2.5 MB audio buffer, volume on the LED ring, keys for volume,
+  play/pause, next and previous, boot chime, diagnostics. sendspin-cpp
+  from the fork with the YieldPacer backport (`v0.9.3-yield-pacer.1`).
