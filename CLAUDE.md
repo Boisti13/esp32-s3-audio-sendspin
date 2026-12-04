@@ -82,6 +82,12 @@ with `git show <commit>:speaker.yaml`, check the files match.
 - The player's `on_state` also fires on volume changes: start/stop logic
   goes through `was_playing` and the `playback_started` /
   `playback_stopped` scripts, never straight into `on_state`.
+- **Auto off** (v0.8.0 / v0.3.0, owner 2026-12-04): `idle_timer` counts
+  *Auto Off* minutes while not playing, then `power_off` enters deep
+  sleep. Anything new that counts as use (a key, a control) calls
+  `script.execute: idle_timer`; playback start stops it. Asleep, the
+  speaker is unreachable for MA/HA/OTA: set *Auto Off* to 0 before a
+  long OTA session or wake it with its key first.
 - Keys call the device's own player (`media_player.next` etc.), not Home
   Assistant: the speaker must keep working without HA.
 

@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Boisti13/esp32-s3-audio-sendspin?include_prereleases)](https://github.com/Boisti13/esp32-s3-audio-sendspin/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.2.0-orange)
+![Version](https://img.shields.io/badge/version-0.3.0-orange)
 ![ESPHome](https://img.shields.io/badge/ESPHome-2026.11.0-black)
 
 A network speaker for Home Assistant and Music Assistant on the
@@ -35,6 +35,11 @@ Sister project of [esp32-sendspin-speaker](https://github.com/Boisti13/esp32-sen
 - **Keys that work without Home Assistant**: volume down/up; play/pause,
   double click for next, hold for previous. With nothing playing, play asks
   Music Assistant to resume the speaker's queue.
+- **Auto off**: after 30 minutes without playback (idle or paused) the
+  speaker goes into deep sleep; the **BOOT key** wakes it (it restarts,
+  with the chime) — Key1–3 sit on the I/O expander and can't wake the
+  ESP32. *Auto Off* in Home Assistant sets the minutes, 0 = never. While
+  asleep it is gone from Music Assistant and Home Assistant.
 - **Chime when it's online**: a short three-note chime when Wi-Fi first
   connects after power-on. *Boot Sound* in Home Assistant turns it off.
 - **Battery voltage and level** (LiPo curve) in Home Assistant, once the
@@ -100,7 +105,7 @@ the ETA6096 — measure again after).
 | Key1 | TCA9555 pin 9 (EXIO10) | volume down | *Key 1 Volume Down* |
 | Key2 | TCA9555 pin 10 (EXIO11) | click play/pause, double click next, hold (0.8 s) previous | *Key 2 Play/Pause* |
 | Key3 | TCA9555 pin 11 (EXIO12) | volume up | *Key 3 Volume Up* |
-| BOOT | GPIO0 | flashing only | — |
+| BOOT | GPIO0 | wakes the speaker after auto off; flashing | — |
 
 ## Install
 

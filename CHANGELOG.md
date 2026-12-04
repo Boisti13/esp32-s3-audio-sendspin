@@ -9,6 +9,12 @@
 
 ### Added
 
+- v0.3.0: **auto off**. After *Auto Off* minutes (default 30, 0 = never,
+  new setting in Home Assistant) without playback the speaker goes into
+  deep sleep; the BOOT key (GPIO0) wakes it. Playback ending, keys,
+  volume changes and a new setting restart the count; an OTA update
+  stops it. Not tried on hardware (deep-sleep current unknown: codec,
+  mics and expander stay powered).
 - v0.2.0: *Battery Voltage* and *Battery Level* (LiPo curve). Needs a
   solder bridge on R53/R78 so the battery divider reaches GPIO1 (README →
   Battery); `battery_pin` substitution for GPIO6 instead.

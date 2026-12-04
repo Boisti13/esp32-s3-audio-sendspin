@@ -16,7 +16,12 @@ esphome:
   friendly_name: Speaker_2
   project:
     name: boisti13.esp32-s3-audio-sendspin
-    version: "0.2.0"
+    version: "0.3.0"
+  on_boot:
+    # Count idle time from power-on (also after waking up)
+    priority: -100
+    then:
+      - script.execute: idle_timer
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -49,6 +54,10 @@ api:
 ota:
   - platform: esphome
     password: !secret speaker_2_ota_password
+    # Never switch off in the middle of an update
+    on_begin:
+      - script.stop: idle_timer
+      - deep_sleep.prevent: deep_sleep_ctl
 
 wifi:
   ssid: !secret wifi_ssid
@@ -128,6 +137,7 @@ script:
   - id: playback_started
     mode: restart
     then:
+      - script.stop: idle_timer
       - delay: 150ms
       - switch.turn_on: amp_power
 
@@ -144,6 +154,45 @@ script:
               media_player.is_playing: player
           then:
             - switch.turn_off: amp_power
+      - script.execute: idle_timer
+
+  # Auto off: after *Auto Off* minutes without playback (idle or paused)
+  # the speaker powers down. Restarted by playback ending, any key, a
+  # volume change and a new setting; 0 = never.
+  - id: idle_timer
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(auto_off_minutes).state > 0 &&
+                  id(player).state !=
+                      media_player::MediaPlayerState::MEDIA_PLAYER_STATE_PLAYING;
+          then:
+            - delay: !lambda 'return (uint32_t) (id(auto_off_minutes).state * 60000.0f);'
+            - if:
+                condition:
+                  not:
+                    media_player.is_playing: player
+                then:
+                  - script.execute: power_off
+
+  # Power down: deep sleep until the BOOT key wakes the speaker (a
+  # restart, with the chime). The keys sit on the TCA9555, which can't
+  # wake the ESP32. Amplifier and LED ring are off first; the TCA9555
+  # keeps the amplifier's enable low while the ESP32 sleeps.
+  - id: power_off
+    mode: single
+    then:
+      - logger.log:
+          level: INFO
+          format: "Idle for %.0f min: powering off"
+          args: ['id(auto_off_minutes).state']
+      - script.stop: show_volume
+      - light.turn_off: led_ring
+      - switch.turn_off: amp_power
+      - delay: 200ms
+      - deep_sleep.enter: deep_sleep_ctl
 
   # Volume on the LED ring for 2 s (one LED per seventh). Skipped while
   # the ring is on as a light from Home Assistant.
@@ -162,6 +211,35 @@ script:
             - delay: 2s
             - light.turn_off: led_ring
             - lambda: 'id(ring_shows_volume) = false;'
+
+# Only entered by power_off. The BOOT key (GPIO0, pressed = low) wakes it.
+deep_sleep:
+  id: deep_sleep_ctl
+  wakeup_pin:
+    number: GPIO0
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  # Held while it would go to sleep: wait until it is released
+  wakeup_pin_mode: KEEP_AWAKE
+
+number:
+  - platform: template
+    id: auto_off_minutes
+    name: "Auto Off"
+    icon: mdi:power-sleep
+    entity_category: config
+    unit_of_measurement: min
+    mode: box
+    min_value: 0
+    max_value: 240
+    step: 5
+    initial_value: 30
+    optimistic: true
+    restore_value: true
+    on_value:
+      - script.execute: idle_timer
 
 # --- Buses and I/O expander ---
 
@@ -265,6 +343,7 @@ media_player:
         - boot_chime_source
 
     on_volume:
+      - script.execute: idle_timer
       - script.execute: show_volume
 
     on_state:
@@ -396,6 +475,7 @@ binary_sensor:
     filters:
       - delayed_off: 10ms
     on_press:
+      - script.execute: idle_timer
       - media_player.volume_down: player
 
   # Click: play/pause (with nothing playing, ask Music Assistant to play:
@@ -410,6 +490,8 @@ binary_sensor:
       inverted: true
     filters:
       - delayed_off: 10ms
+    on_press:
+      - script.execute: idle_timer
     on_multi_click:
       - timing:
           - ON for at most 0.6s
@@ -447,4 +529,5 @@ binary_sensor:
     filters:
       - delayed_off: 10ms
     on_press:
+      - script.execute: idle_timer
       - media_player.volume_up: player
