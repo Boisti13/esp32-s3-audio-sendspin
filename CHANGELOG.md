@@ -7,6 +7,11 @@
 - README → Battery: which cell to use, and the charger's likely 2 A
   charge current (R6) — measure before using a small cell.
 
+### Fixed
+
+- v0.4.1: LED colours — the ring's LEDs take RGB order, not GRB (red
+  showed as green on the board).
+
 ### Added
 
 - v0.4.0: **bedtime speaker**. The first play press after power-on
