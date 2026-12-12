@@ -88,6 +88,14 @@ with `git show <commit>:speaker.yaml`, check the files match.
   `script.execute: idle_timer`; playback start stops it. Asleep, the
   speaker is unreachable for MA/HA/OTA: set *Auto Off* to 0 before a
   long OTA session or wake it with its key first.
+- **Night light** (v0.4.0) also blocks auto off (`idle_timer` and its
+  final check both test `night_light`); anything else that should keep the
+  speaker awake goes there too. The ring belongs to the night light while
+  it is on: `show_volume` skips it.
+- **Bedtime playlist** (v0.4.0): the one place the firmware leans on Home
+  Assistant — the first play press after boot fires
+  `esphome.speaker_bedtime_playlist` (HA's `arthur_music.yaml` plays the Baby
+  playlist); without the API connection it falls back to resume.
 - Keys call the device's own player (`media_player.next` etc.), not Home
   Assistant: the speaker must keep working without HA.
 
