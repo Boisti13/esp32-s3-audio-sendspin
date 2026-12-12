@@ -16,12 +16,19 @@ esphome:
   friendly_name: Speaker_2
   project:
     name: boisti13.esp32-s3-audio-sendspin
-    version: "0.3.0"
+    version: "0.4.0"
   on_boot:
     # Count idle time from power-on (also after waking up)
     priority: -100
     then:
       - script.execute: idle_timer
+      # Night light restored as on: light it again (the LED ring itself
+      # always starts off)
+      - if:
+          condition:
+            switch.is_on: night_light
+          then:
+            - script.execute: night_light_on
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -100,6 +107,12 @@ globals:
     type: bool
     initial_value: 'false'
 
+  # Whether something has played since power-on; until then the first
+  # play press asks Home Assistant for the bedtime playlist
+  - id: played_since_boot
+    type: bool
+    initial_value: 'false'
+
   # True while the LED ring shows the volume (and not a light set from
   # Home Assistant)
   - id: ring_shows_volume
@@ -137,6 +150,7 @@ script:
   - id: playback_started
     mode: restart
     then:
+      - lambda: 'id(played_since_boot) = true;'
       - script.stop: idle_timer
       - delay: 150ms
       - switch.turn_on: amp_power
@@ -166,14 +180,17 @@ script:
           condition:
             lambda: |-
               return id(auto_off_minutes).state > 0 &&
+                  !id(night_light).state &&
                   id(player).state !=
                       media_player::MediaPlayerState::MEDIA_PLAYER_STATE_PLAYING;
           then:
             - delay: !lambda 'return (uint32_t) (id(auto_off_minutes).state * 60000.0f);'
             - if:
                 condition:
-                  not:
-                    media_player.is_playing: player
+                  and:
+                    - not:
+                        media_player.is_playing: player
+                    - switch.is_off: night_light
                 then:
                   - script.execute: power_off
 
@@ -195,13 +212,15 @@ script:
       - deep_sleep.enter: deep_sleep_ctl
 
   # Volume on the LED ring for 2 s (one LED per seventh). Skipped while
-  # the ring is on as a light from Home Assistant.
+  # the ring is on as a light from Home Assistant or as the night light.
   - id: show_volume
     mode: restart
     then:
       - if:
           condition:
-            lambda: 'return id(ring_shows_volume) || !id(led_ring).remote_values.is_on();'
+            lambda: |-
+              return !id(night_light).state &&
+                  (id(ring_shows_volume) || !id(led_ring).remote_values.is_on());
           then:
             - lambda: 'id(ring_shows_volume) = true;'
             - light.turn_on:
@@ -211,6 +230,20 @@ script:
             - delay: 2s
             - light.turn_off: led_ring
             - lambda: 'id(ring_shows_volume) = false;'
+
+  # Night light: the whole ring red at *Night Light Brightness*
+  - id: night_light_on
+    mode: restart
+    then:
+      - script.stop: show_volume
+      - lambda: 'id(ring_shows_volume) = false;'
+      - light.turn_on:
+          id: led_ring
+          effect: None
+          red: 100%
+          green: 0%
+          blue: 0%
+          brightness: !lambda 'return id(night_light_brightness).state / 100.0f;'
 
 # Only entered by power_off. The BOOT key (GPIO0, pressed = low) wakes it.
 deep_sleep:
@@ -240,6 +273,26 @@ number:
     restore_value: true
     on_value:
       - script.execute: idle_timer
+
+  # Night light brightness (red LED ring), remembered across restarts
+  - platform: template
+    id: night_light_brightness
+    name: "Night Light Brightness"
+    icon: mdi:brightness-6
+    unit_of_measurement: "%"
+    mode: slider
+    min_value: 5
+    max_value: 100
+    step: 5
+    initial_value: 50
+    optimistic: true
+    restore_value: true
+    on_value:
+      - if:
+          condition:
+            switch.is_on: night_light
+          then:
+            - script.execute: night_light_on
 
 # --- Buses and I/O expander ---
 
@@ -302,6 +355,35 @@ switch:
   - platform: template
     id: boot_sound
     name: "Boot Sound"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+
+  # Night light: the LED ring glows red (see night_light_on). Keeps the
+  # speaker from powering off (Auto Off) while it is on. Remembered
+  # across restarts.
+  - platform: template
+    id: night_light
+    name: "Night Light"
+    icon: mdi:weather-night
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      - script.execute: night_light_on
+    turn_off_action:
+      - script.stop: night_light_on
+      - light.turn_off:
+          id: led_ring
+          transition_length: 500ms
+      - script.execute: idle_timer
+
+  # Bedtime playlist: the first play press after power-on (nothing played
+  # yet) asks Home Assistant to start the bedtime playlist instead of
+  # resuming the queue. Off: the key always resumes.
+  - platform: template
+    id: bedtime_playlist
+    name: "Bedtime Playlist"
+    icon: mdi:playlist-music
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
     entity_category: config
@@ -479,7 +561,11 @@ binary_sensor:
       - media_player.volume_down: player
 
   # Click: play/pause (with nothing playing, ask Music Assistant to play:
-  # it resumes the speaker's queue). Double click: next track. Hold: previous.
+  # it resumes the speaker's queue). First click after power-on with
+  # *Bedtime Playlist* on: fire the Home Assistant event
+  # esphome.speaker_bedtime_playlist instead, which starts the bedtime
+  # playlist (falls back to resume while Home Assistant isn't connected).
+  # Double click: next track. Hold: previous.
   - platform: gpio
     name: "Key 2 Play/Pause"
     pin:
@@ -514,9 +600,20 @@ binary_sensor:
               then:
                 - media_player.pause: player
               else:
-                - lambda: |-
-                    id(sendspin_source).handle_command(
-                        media_source::MediaSourceCommand::PLAY);
+                - if:
+                    condition:
+                      and:
+                        - switch.is_on: bedtime_playlist
+                        - lambda: 'return !id(played_since_boot);'
+                        - api.connected:
+                    then:
+                      - logger.log: "Asking Home Assistant for the bedtime playlist"
+                      - homeassistant.event:
+                          event: esphome.speaker_bedtime_playlist
+                    else:
+                      - lambda: |-
+                          id(sendspin_source).handle_command(
+                              media_source::MediaSourceCommand::PLAY);
 
   - platform: gpio
     name: "Key 3 Volume Up"

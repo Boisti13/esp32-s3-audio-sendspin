@@ -9,6 +9,13 @@
 
 ### Added
 
+- v0.4.0: **bedtime speaker**. The first play press after power-on
+  (nothing played yet, *Bedtime Playlist* on, Home Assistant connected)
+  fires `esphome.speaker_bedtime_playlist` instead of resuming, so a Home
+  Assistant automation can start a playlist (README → Example). **Red
+  night light**: *Night Light* switch and *Night Light Brightness*
+  (default 50 %); auto off waits while it is on, the volume display is
+  skipped. Not tried on hardware (LED colour order still unchecked).
 - v0.3.0: **auto off**. After *Auto Off* minutes (default 30, 0 = never,
   new setting in Home Assistant) without playback the speaker goes into
   deep sleep; the BOOT key (GPIO0) wakes it. Playback ending, keys,

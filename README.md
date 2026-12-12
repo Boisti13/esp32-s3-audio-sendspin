@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Boisti13/esp32-s3-audio-sendspin?include_prereleases)](https://github.com/Boisti13/esp32-s3-audio-sendspin/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.3.0-orange)
+![Version](https://img.shields.io/badge/version-0.4.0-orange)
 ![ESPHome](https://img.shields.io/badge/ESPHome-2026.11.0-black)
 
 A network speaker for Home Assistant and Music Assistant on the
@@ -35,6 +35,15 @@ Sister project of [esp32-sendspin-speaker](https://github.com/Boisti13/esp32-sen
 - **Keys that work without Home Assistant**: volume down/up; play/pause,
   double click for next, hold for previous. With nothing playing, play asks
   Music Assistant to resume the speaker's queue.
+- **Bedtime playlist**: the first play press after power-on (nothing
+  played yet) fires the Home Assistant event
+  `esphome.speaker_bedtime_playlist`; an automation there starts the
+  playlist you pick (example below). Without Home Assistant it resumes as
+  usual. *Bedtime Playlist* in Home Assistant turns it off.
+- **Red night light**: *Night Light* turns the whole ring red at *Night
+  Light Brightness* (5–100 %, starts at 50 %); both are remembered across
+  restarts. While it is on, the speaker doesn't power off by itself and
+  the volume isn't shown on the ring.
 - **Auto off**: after 30 minutes without playback (idle or paused) the
   speaker goes into deep sleep; the **BOOT key** wakes it (it restarts,
   with the chime) — Key1–3 sit on the I/O expander and can't wake the
@@ -103,7 +112,7 @@ the ETA6096 — measure again after).
 | Key | Pin | Does | Entity in Home Assistant |
 |---|---|---|---|
 | Key1 | TCA9555 pin 9 (EXIO10) | volume down | *Key 1 Volume Down* |
-| Key2 | TCA9555 pin 10 (EXIO11) | click play/pause, double click next, hold (0.8 s) previous | *Key 2 Play/Pause* |
+| Key2 | TCA9555 pin 10 (EXIO11) | click play/pause (first click after power-on: bedtime playlist), double click next, hold (0.8 s) previous | *Key 2 Play/Pause* |
 | Key3 | TCA9555 pin 11 (EXIO12) | volume up | *Key 3 Volume Up* |
 | BOOT | GPIO0 | wakes the speaker after auto off; flashing | — |
 
@@ -123,6 +132,30 @@ Assistant lists *Speaker_2 Sendspin Media Player*. Play a playlist on it
 and press Key3: the ring lights up 5 of 7 LEDs for two seconds, the volume
 in Music Assistant moves with it. Pause from the app and the amplifier
 switches off 300 ms later (*Amplifier Power* in Home Assistant).
+
+Bedtime playlist in Home Assistant (playlist and player are examples):
+
+```yaml
+automation:
+  - id: speaker_bedtime_playlist
+    alias: "Speaker – Bedtime playlist on the first play press"
+    mode: single
+    triggers:
+      - trigger: event
+        event_type: esphome.speaker_bedtime_playlist
+    actions:
+      # Music Assistant may need a few seconds to see the woken speaker
+      - wait_template: "{{ not is_state('media_player.speaker_2', 'unavailable') }}"
+        timeout: "00:00:30"
+        continue_on_timeout: false
+      - action: music_assistant.play_media
+        target:
+          entity_id: media_player.speaker_2
+        data:
+          media_id: library://playlist/13
+          media_type: playlist
+          enqueue: replace
+```
 
 ## Layout
 
