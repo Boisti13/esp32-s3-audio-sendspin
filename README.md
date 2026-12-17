@@ -2,8 +2,8 @@
 
 [![Release](https://img.shields.io/github/v/release/Boisti13/esp32-s3-audio-sendspin?include_prereleases)](https://github.com/Boisti13/esp32-s3-audio-sendspin/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.4.1-orange)
-![ESPHome](https://img.shields.io/badge/ESPHome-2026.11.0-black)
+![Version](https://img.shields.io/badge/version-0.4.2-orange)
+![ESPHome](https://img.shields.io/badge/ESPHome-2026.12.0-black)
 
 A network speaker for Home Assistant and Music Assistant on the
 [Waveshare ESP32-S3-AUDIO-Board](https://www.waveshare.com/wiki/ESP32-S3-AUDIO-Board).
@@ -55,8 +55,8 @@ Sister project of [esp32-sendspin-speaker](https://github.com/Boisti13/esp32-sen
   battery jumper is soldered (see [Battery](#battery)).
 - **Diagnostics in Home Assistant**: Wi-Fi signal, uptime, free PSRAM and
   heap, and the reason for the last restart.
-- **sendspin-cpp with the watchdog fixes** (upstream #265 backported, from
-  the fork `Boisti13/sendspin-cpp`) until ESPHome ships them.
+- **Plain ESPHome Sendspin**: ESPHome 2026.12.0 brings sendspin-cpp 0.10.0
+  with the watchdog fix (#265); no fork needed since v0.4.2.
 
 ## Hardware
 

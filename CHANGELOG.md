@@ -9,6 +9,9 @@
 
 ### Fixed
 
+- v0.4.2: builds against ESPHome's own sendspin-cpp again (0.10.0 since
+  ESPHome 2026.12.0, with upstream's YieldPacer #265) instead of the fork
+  tag `v0.9.3-yield-pacer.1`. Needs ESPHome 2026.12.0 or later.
 - v0.4.1: LED colours — the ring's LEDs take RGB order, not GRB (red
   showed as green on the board).
 

@@ -1,7 +1,8 @@
 # ESP32-S3 Audio Sendspin Speaker
 # Sendspin player for Music Assistant on a Waveshare ESP32-S3-AUDIO-Board
 # (ESP32-S3R8, ES8311 codec, NS4150B amplifier, TCA9555 I/O expander,
-# 7 RGB LEDs, three keys). Needs ESPHome 2026.10 or later (Sendspin built in).
+# 7 RGB LEDs, three keys). Needs ESPHome 2026.12 or later (Sendspin built in,
+# sendspin-cpp 0.10.0 with the watchdog fix).
 # Pins from Waveshare's schematic (ESP32-S3-AUDIO-Board-Schematic.pdf).
 
 substitutions:
@@ -16,7 +17,7 @@ esphome:
   friendly_name: Speaker_2
   project:
     name: boisti13.esp32-s3-audio-sendspin
-    version: "0.4.1"
+    version: "0.4.2"
   on_boot:
     # Count idle time from power-on (also after waking up)
     priority: -100
@@ -38,17 +39,6 @@ esp32:
   cpu_frequency: 240MHz
   framework:
     type: esp-idf
-    components:
-      # sendspin-cpp 0.9.3 (what ESPHome 2026.10/2026.11 use) plus two fixes
-      # that keep Sendspin's tasks from starving the main loop until the task
-      # watchdog restarts the board: upstream's YieldPacer
-      # (Sendspin/sendspin-cpp#265, backported) and a sync-task busy yield.
-      # Found on the ESP32-A1S speaker (esp32-sendspin-speaker); the S3 is
-      # faster, but runs the same code. Drop this once ESPHome ships a
-      # sendspin-cpp with #265.
-      - name: sendspin/sendspin-cpp
-        source: https://github.com/Boisti13/sendspin-cpp.git
-        ref: v0.9.3-yield-pacer.1
 
 psram:
   mode: octal

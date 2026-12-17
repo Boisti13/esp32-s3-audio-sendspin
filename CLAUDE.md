@@ -100,11 +100,11 @@ with `git show <commit>:speaker.yaml`, check the files match.
 - Keys call the device's own player (`media_player.next` etc.), not Home
   Assistant: the speaker must keep working without HA.
 
-## sendspin-cpp fork
+## sendspin-cpp
 
-Same override as in `esp32-sendspin-speaker` (see its `CLAUDE.md` for the
-history): `Boisti13/sendspin-cpp` tag `v0.9.3-yield-pacer.1` = 0.9.3 +
-upstream #265 YieldPacer + sync-task busy yield. ESPHome 2026.11.0 still
-pins 0.9.3; the check build's `dependencies.lock` shows the fork at
-`622f889`. Drop it in both repos once ESPHome ships a sendspin-cpp with
-#265.
+Plain ESPHome since v0.4.2 (2026-12-17): ESPHome 2026.12.0 pins
+sendspin-cpp 0.10.0 with upstream's #265 YieldPacer, so the fork override
+(`Boisti13/sendspin-cpp` tag `v0.9.3-yield-pacer.1`) was dropped, together
+with `esp32-sendspin-speaker` v0.8.1. 0.10.0 lacks the fork's sync-task
+busy yield; if the task watchdog returns in `SsSync`, see that repo's
+`CLAUDE.md`.
